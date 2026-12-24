@@ -1,0 +1,8 @@
+[Unit]
+Description=MerlOS test: checks of the system and the desktop session
+After=display-manager.service merlon-test-setup.service multi-user.target
+
+[Service]
+Type=exec
+ImportCredential=merlon.test
+ExecStart=/bin/bash ${CREDENTIALS_DIRECTORY}/merlon.test run

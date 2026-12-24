@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Checks the image without booting it; runs inside a container made from it.
+set -uo pipefail
+failed=0
+check() { # check <what> <expected> <actual>
+  if [[ "$2" == "$3" ]]; then echo "ok     $1"; else printf 'FAIL   %s: expected "%s", got:\n%s\n' "$1" "$2" "$3" && failed=1; fi
+}
+
+ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults selawik-fonts
+  taskmanager aerro-theme aerro-theme-defaults)
+check "all the packages are there" "" "$(rpm -q "${ours[@]}" | grep 'not installed')"
+check "and their files have not changed" "" "$(rpm -V "${ours[@]}")"
+check "no dependency is missing" "" "$(rpm -Va --nofiles --nodigest 2>&1)"
+# A missing library, or a function that this version of Plasma no longer has.
+check "their programs and plugins load" "" "$(rpm -ql "${ours[@]}" | grep -E '^/usr/(bin|libexec)/|\.so$' | while read -r file; do
+  ldd -r "${file}" 2>&1 | grep -E 'not found|undefined symbol' | sed "s|^|${file}: |"
+done)"
+check "it is called MerlOS" MerlOS "$(. /usr/lib/os-release && echo "${NAME}")"
+check "programs still treat it as Kinoite" "fedora kinoite" "$(. /usr/lib/os-release && echo "${ID} ${VARIANT_ID}")"
+check "the revision of each component is known" 4 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
+check "the Merlon Defender watchdog is enabled for every account" enabled "$(systemctl --global is-enabled aegis-watchd.service)"
+check "updates are enabled" enabled "$(systemctl is-enabled rpm-ostreed-automatic.timer)"
+check "Fedora's welcome app is gone" "" "$(rpm -qa plasma-welcome-fedora)"
+check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
+check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
+cat /usr/share/merlos/components
+exit "${failed}"

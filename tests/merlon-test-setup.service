@@ -1,0 +1,10 @@
+[Unit]
+Description=MerlOS test: an account that logs in by itself
+Before=display-manager.service plasma-setup.service
+After=systemd-sysusers.service systemd-tmpfiles-setup.service systemd-homed.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ImportCredential=merlon.test
+ExecStart=/bin/bash ${CREDENTIALS_DIRECTORY}/merlon.test setup

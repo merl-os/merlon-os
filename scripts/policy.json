@@ -1,0 +1,14 @@
+{
+    "default": [{ "type": "reject" }],
+    "transports": {
+        "docker": {
+            "ghcr.io/merl-os/merlon-os": [
+                {
+                    "type": "sigstoreSigned",
+                    "keyPath": "/etc/pki/containers/merl-os.pub",
+                    "signedIdentity": { "type": "matchRepository" }
+                }
+            ]
+        }
+    }
+}

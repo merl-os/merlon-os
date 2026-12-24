@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Checks inside the virtual machine of tests/vm.py. It is not part of the image.
+# "setup" runs before the login screen, and "run" after it.
+set -uo pipefail
+
+OUT=/dev/virtio-ports/merlon.test
+USER_NAME=demo
+
+say() { printf '%s\n' "$*" >"${OUT}"; }
+
+if [[ "$1" == setup ]]; then
+  # The first boot assistant creates the account; there is nobody here to answer it.
+  useradd -m "${USER_NAME}"
+  touch /etc/plasma-setup-done
+  mkdir -p /etc/plasmalogin.conf.d
+  printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
+  say "booted $(. /usr/lib/os-release && echo "${PRETTY_NAME}")"
+  exit
+fi
+
+finish() {
+  journalctl -b --no-pager -o short-monotonic >/dev/virtio-ports/merlon.journal 2>/dev/null
+  say done
+  sleep 1
+  systemctl poweroff --force
+}
+trap finish EXIT
+
+check() { # check <what> <expected> <actual>
+  if [[ "$2" == "$3" ]]; then say "ok     $1"; else say "FAIL   $1: expected \"$2\", got \"${3//$'\n'/ | }\""; fi
+}
+wait_for() { # wait_for <seconds> <command...>
+  local end=$((SECONDS + $1)); shift
+  until "$@" >/dev/null 2>&1; do ((SECONDS < end)) || return 1; sleep 1; done
+}
+as_user() { # with the environment of their session, as if opened from the desktop
+  systemd-run --user --machine="${USER_NAME}@" --quiet --pipe --wait --collect "$@" 2>/dev/null
+}
+yes() { "$@" >/dev/null 2>&1 && echo yes || echo no; }
+
+# --- The system
+state="$(timeout 120 systemctl is-system-running --wait)"
+check "the system boots without failed services" "" "$(systemctl list-units --failed --plain --no-legend | awk '{print $1}')"
+say "       state: ${state}, $(systemd-analyze 2>/dev/null | head -1)"
+check "SELinux is enforcing" Enforcing "$(getenforce)"
+check "the firewall is active" active "$(systemctl is-active firewalld)"
+check "it is a bootc image" yes "$(yes bootc status --json)"
+check "new versions are downloaded by themselves" "enabled stage" "$(systemctl is-enabled rpm-ostreed-automatic.timer) $(sed -n 's/^AutomaticUpdatePolicy=//p' /etc/rpm-ostreed.conf)"
+
+# --- The session
+session() { pgrep -u "${USER_NAME}" -x plasmashell; }
+check "the desktop starts" yes "$(yes wait_for 90 session)"
+wait_for 60 as_user gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript 'print(panels().length)'
+sleep 5
+say "screenshot desktop"
+sleep 1
+config() { as_user kreadconfig6 --file kdeglobals --group KDE --key "$1"; }
+check "the default theme is ours" org.aerro.light "$(config LookAndFeelPackage)"
+check "and so is its style" aerro "$(config unionStyle)"
+widgets="$(as_user gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript \
+  'print(panels().map(p => p.widgets().map(w => w.type).join(" ")).join(" "))')"
+for widget in org.plasmacenter.tray org.plasmacenter.quicksettings org.plasmacenter.notifications; do
+  check "the taskbar has ${widget}" yes "$([[ "${widgets}" == *"${widget}"* ]] && echo yes || echo "no: ${widgets}")"
+done
+check "no failed user services" "" "$(systemctl --user --machine="${USER_NAME}@" list-units --failed --plain --no-legend | awk '{print $1}')"
+
+# --- Merlon Defender
+check "the watchdog is active in a new account" active "$(systemctl --user --machine="${USER_NAME}@" is-active aegis-watchd.service)"
+check "the kernel is hardened" "2 2 1 1 2 2" "$(sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict kernel.dmesg_restrict \
+  kernel.unprivileged_bpf_disabled net.core.bpf_jit_harden kernel.io_uring_disabled | xargs)"
+status="$(as_user aegisctl status | sed 's/\x1b\[[0-9;]*m//g')"
+check "aegisctl checks the system and recognises it" yes "$([[ "${status}" == *"Fedora Kinoite"*"(0 unknown, 0 errors"* ]] && echo yes || echo "no: ${status:0:300}")"
+say "       $(grep -o 'Overall Health.*' <<<"${status}")"
+probe='exec 3<>/dev/tcp/127.0.0.1/631'
+check "a normal connection works" yes "$(yes as_user bash -c "${probe}")"
+check "the same one inside aegis-run does not" no "$(yes as_user aegis-run --profile strict -- bash -c "${probe}")"
+
+# --- The apps: they must open their window, and not just stay alive
+window() { # window <class or title>
+  as_user gdbus call --session --dest org.kde.KWin --object-path /WindowsRunner --method org.kde.krunner1.Match "$1" | grep -q "'"
+}
+open_app() { # open_app <program> <window> <screenshot name>
+  systemd-run --user --machine="${USER_NAME}@" --quiet --collect --unit="test-$3" "$1" 2>/dev/null
+  check "$1 opens its window" yes "$(yes wait_for 40 window "$2")"
+  sleep 4
+  say "screenshot $3"
+  sleep 1
+  check "$1 is still open" active "$(systemctl --user --machine="${USER_NAME}@" is-active "test-$3.service")"
+  systemctl --user --machine="${USER_NAME}@" stop "test-$3.service"
+}
+open_app plasmacenter plasmacenter settings
+open_app taskmanager taskmanager tasks
+open_app aegis-gtk aegis security
+
+check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"

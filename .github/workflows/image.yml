@@ -1,0 +1,124 @@
+name: Image
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+  # Every night, with the latest from Fedora and from the main branch of the four components.
+  schedule:
+    - cron: '23 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY_IMAGE: ghcr.io/merl-os/merlon-os
+
+jobs:
+  packages:
+    name: Packages of ${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        component: [merlon-defender, merlon-control-panel, merlon-taskmanager, merlon-theme]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: merl-os/${{ matrix.component }}
+          ref: main
+          path: components/${{ matrix.component }}
+          persist-credentials: false
+
+      - name: Prepare its container
+        run: |
+          build="components/${{ matrix.component }}/scripts/dev.sh image"
+          [[ "${{ matrix.component }}" != merlon-defender ]] || build="components/merlon-defender/scripts/dev-container.sh build"
+          # Fedora servers fail now and then while they are being updated. Tests are not retried.
+          for attempt in 1 2 3; do
+            $build && break
+            ((attempt < 3)) || exit 1
+            sleep 30
+          done
+
+      - name: Package it and run its tests
+        run: SOURCES="$PWD/components" scripts/dev.sh packages "${{ matrix.component }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpms-${{ matrix.component }}
+          path: build/rpms
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: Build, boot and publish
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PODMAN: sudo podman
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rpms-*
+          merge-multiple: true
+          path: build/rpms
+
+      - name: Prepare the runner
+        run: |
+          # The image and the virtual disk take about 16 GB; none of this is used here.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL &
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-system-modules-opengl qemu-utils ovmf
+          sudo chmod 666 /dev/kvm
+          wait
+          df -h /
+
+      - name: Build the image
+        run: scripts/dev.sh image
+
+      - name: Check it without booting it
+        run: scripts/dev.sh check
+
+      - name: Install it on a virtual disk
+        run: scripts/dev.sh disk
+
+      - name: Boot it and test the desktop
+        run: scripts/dev.sh test
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: boot-test
+          path: build/vm
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish it
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GHCR_TOKEN"
+          scripts/publish.sh localhost/merlon-os:dev "$REGISTRY_IMAGE"

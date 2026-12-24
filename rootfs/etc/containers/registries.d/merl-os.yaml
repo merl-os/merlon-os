@@ -1,0 +1,4 @@
+# Image signatures are stored in the same registry.
+docker:
+  ghcr.io/merl-os:
+    use-sigstore-attachments: true
