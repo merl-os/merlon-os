@@ -1,16 +1,9 @@
 name: Image
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '**.md'
-  pull_request:
+  # Only by hand for now, so as not to build images that nobody needs. It takes the latest from Fedora
+  # and from the main branch of the four components.
   workflow_dispatch:
-  # Every night, with the latest from Fedora and from the main branch of the four components.
-  schedule:
-    - cron: '23 3 * * *'
 
 permissions:
   contents: read

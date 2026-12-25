@@ -19,8 +19,8 @@ something goes wrong you go back to the previous one.
 
 ## How it is released
 
-Every night, and with every change in `main`, [CI](.github/workflows/image.yml) takes the latest Kinoite and the `main` branch of the four
-components, and:
+By hand for now, with `gh workflow run image.yml`: neither changes nor the calendar start it. [CI](.github/workflows/image.yml) takes the latest Kinoite
+and the `main` branch of the four components, and:
 
 1. packages each component, which has to pass its own tests;
 2. builds the image and checks it without booting it (`tests/image.sh`);
