@@ -44,6 +44,7 @@ check "the system boots without failed services" "" "$(systemctl list-units --fa
 say "       state: ${state}, $(systemd-analyze 2>/dev/null | head -1)"
 check "SELinux is enforcing" Enforcing "$(getenforce)"
 check "the firewall is active" active "$(systemctl is-active firewalld)"
+check "and that of the programs" active "$(systemctl is-active opensnitch)"
 check "it is a bootc image" yes "$(yes bootc status --json)"
 check "new versions are downloaded by themselves" "enabled stage" "$(systemctl is-enabled rpm-ostreed-automatic.timer) $(sed -n 's/^AutomaticUpdatePolicy=//p' /etc/rpm-ostreed.conf)"
 
@@ -66,6 +67,7 @@ check "no failed user services" "" "$(systemctl --user --machine="${USER_NAME}@"
 
 # --- Merlon Defender
 check "the watchdog is active in a new account" active "$(systemctl --user --machine="${USER_NAME}@" is-active aegis-watchd.service)"
+check "it does not ask about connections before the assistant ends" no "$(yes test -e /tmp/osui.sock)"
 check "the kernel is hardened" "2 2 1 1 2 2" "$(sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict kernel.dmesg_restrict \
   kernel.unprivileged_bpf_disabled net.core.bpf_jit_harden kernel.io_uring_disabled | xargs)"
 status="$(as_user aegisctl status | sed 's/\x1b\[[0-9;]*m//g')"
@@ -90,6 +92,15 @@ open_app() { # open_app <program> <window> <screenshot name>
 }
 open_app plasmacenter plasmacenter settings
 open_app taskmanager taskmanager tasks
-open_app aegis-gtk aegis security
+# The assistant of the first session is already open, and it is the same program, which never runs twice: with it open,
+# Security would only bring its window to the front and end.
+assistant=app-io.aegis.Setup@autostart.service
+check "the assistant of the first session opens its window" yes "$(yes wait_for 40 window aegis)"
+check "and it is still open" active "$(systemctl --user --machine="${USER_NAME}@" is-active "${assistant}")"
+say "screenshot assistant"
+sleep 1
+systemctl --user --machine="${USER_NAME}@" stop "${assistant}"
+check "it closes" no "$(yes window aegis)"
+open_app aegis-ui aegis security
 
 check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"
