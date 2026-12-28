@@ -1,4 +1,4 @@
-# MerlOS: Fedora Kinoite with the four components from https://github.com/merl-os.
+# MerlOS: Fedora Kinoite with the five components from https://github.com/merl-os.
 # Built with scripts/dev.sh image; scripts/dev.sh packages leaves the packages in build/rpms first.
 ARG BASE_IMAGE=quay.io/fedora-ostree-desktops/kinoite:45
 FROM ${BASE_IMAGE}
