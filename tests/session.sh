@@ -70,6 +70,7 @@ check "the watchdog is active in a new account" active "$(systemctl --user --mac
 check "it does not ask about connections before the assistant ends" no "$(yes test -e /tmp/osui.sock)"
 check "the kernel is hardened" "2 2 1 1 2 2" "$(sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict kernel.dmesg_restrict \
   kernel.unprivileged_bpf_disabled net.core.bpf_jit_harden kernel.io_uring_disabled | xargs)"
+check "programs that change their privileges leave no memory dump" 0 "$(sysctl -n fs.suid_dumpable)"
 status="$(as_user aegisctl status | sed 's/\x1b\[[0-9;]*m//g')"
 check "aegisctl checks the system and recognises it" yes "$([[ "${status}" == *"Fedora Kinoite"*"(0 unknown, 0 errors"* ]] && echo yes || echo "no: ${status:0:300}")"
 say "       $(grep -o 'Overall Health.*' <<<"${status}")"
