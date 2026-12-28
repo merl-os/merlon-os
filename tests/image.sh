@@ -7,7 +7,7 @@ check() { # check <what> <expected> <actual>
 }
 
 ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults selawik-fonts
-  taskmanager aerro-theme aerro-theme-defaults)
+  taskmanager appstore aerro-theme aerro-theme-defaults)
 check "all the packages are there" "" "$(rpm -q "${ours[@]}" | grep 'not installed')"
 check "and their files have not changed" "" "$(rpm -V "${ours[@]}")"
 check "no dependency is missing" "" "$(rpm -Va --nofiles --nodigest 2>&1)"
@@ -17,7 +17,7 @@ check "their programs and plugins load" "" "$(rpm -ql "${ours[@]}" | grep -E '^/
 done)"
 check "it is called MerlOS" MerlOS "$(. /usr/lib/os-release && echo "${NAME}")"
 check "programs still treat it as Kinoite" "fedora kinoite" "$(. /usr/lib/os-release && echo "${ID} ${VARIANT_ID}")"
-check "the revision of each component is known" 4 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
+check "the revision of each component is known" 5 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
 check "the Merlon Defender watchdog is enabled for every account" enabled "$(systemctl --global is-enabled aegis-watchd.service)"
 check "updates are enabled" enabled "$(systemctl is-enabled rpm-ostreed-automatic.timer)"
 check "nothing opens on top of the assistant of the first session" "" "$(rpm -qa plasma-welcome plasma-welcome-fedora)"
@@ -50,6 +50,12 @@ QML
 }
 check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup true)"
 check "and the light one" org.aerro.light "$(chosen_in_setup true,false)"
+check "the store takes the place of Discover in the menu" yes "$(grep -q '^NoDisplay=true$' /usr/share/applications/org.kde.discover.desktop && echo yes || echo no)"
+check "and announces the updates" "no yes" "$([[ -e /etc/xdg/autostart/org.kde.discover.notifier.desktop ]] && echo yes || echo no) $(
+  [[ -e /usr/share/systemd/user/graphical-session.target.wants/appstore-updates.timer ]] && echo yes || echo no)"
+for type in x-scheme-handler/appstream application/vnd.flatpak.ref; do
+  check "it opens ${type}" appstore.desktop "$(HOME=/tmp XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_DIRS=/etc/xdg gio mime "${type}" 2>/dev/null | sed -n '1s/.*: //p')"
+done
 check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"

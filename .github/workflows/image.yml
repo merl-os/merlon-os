@@ -2,7 +2,7 @@ name: Image
 
 on:
   # Only by hand for now, so as not to build images that nobody needs. It takes the latest from Fedora
-  # and from the main branch of the four components.
+  # and from the main branch of the five components.
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       matrix:
-        component: [merlon-defender, merlon-control-panel, merlon-taskmanager, merlon-theme]
+        component: [merlon-defender, merlon-control-panel, merlon-taskmanager, merlon-theme, merlon-store]
     steps:
       - uses: actions/checkout@v7
         with:
