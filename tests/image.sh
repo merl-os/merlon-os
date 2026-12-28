@@ -22,17 +22,34 @@ check "the Merlon Defender watchdog is enabled for every account" enabled "$(sys
 check "updates are enabled" enabled "$(systemctl is-enabled rpm-ostreed-automatic.timer)"
 check "nothing opens on top of the assistant of the first session" "" "$(rpm -qa plasma-welcome plasma-welcome-fedora)"
 check "and it opens" yes "$([[ -e /etc/xdg/autostart/io.aegis.Setup.desktop ]] && echo yes || echo no)"
-# The first boot assistant applies the themes of KDE by their name, and the new account inherits the result: its
-# taskbar and its widgets come from there. This does the same as its "Dark Theme" switch, in its environment.
-chosen_in_setup() { # chosen_in_setup <theme the assistant asks for>
-  timeout 30 runuser -u plasma-setup -- env -i PATH=/usr/bin QT_QPA_PLATFORM=offscreen XDG_CONFIG_DIRS=/etc/xdg sh -c '
+# The first boot assistant applies a theme by its name, and the new account inherits the result: its taskbar and its
+# widgets come from there. This opens the assistant itself, with one more page that moves its "Dark Theme" switch.
+chosen_in_setup() { # chosen_in_setup <values given to the switch, one after another>
+  timeout 60 runuser -u plasma-setup -- env -i PATH=/usr/bin LANG=C.UTF-8 USER=plasma-setup XDG_CONFIG_DIRS=/etc/xdg \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software sh -c '
     export HOME="$(mktemp -d -p /tmp)"
-    for file in /etc/xdg/plasma-workspace/env/*.sh; do . "${file}"; done
-    plasma-apply-lookandfeel --apply "$0"
-    kreadconfig6 --file "${HOME}/.config/kdeglobals" --group KDE --key LookAndFeelPackage' "$1" 2>/dev/null | tail -1
+    page="${HOME}/.local/share/plasma/packages/org.merlos.test"
+    mkdir -p "${page}/contents/ui"
+    cat >"${page}/metadata.json" <<JSON
+{"KPackageStructure": "KDE/PlasmaSetup", "KPlugin": {"Id": "org.merlos.test", "Name": "Test"}, "X-KDE-Weight": -1}
+JSON
+    cat >"${page}/contents/ui/main.qml" <<QML
+import QtQuick
+import org.kde.plasmasetup.components
+import org.kde.plasmasetup.prepareutil
+SetupModule {
+    Component.onCompleted: {
+        for (const dark of [$0]) PrepareUtil.usingDarkTheme = dark;
+        Qt.callLater(Qt.exit, 0);
+    }
 }
-check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup org.kde.breezedark.desktop)"
-check "and the light one" org.aerro.light "$(chosen_in_setup org.kde.breeze.desktop)"
+QML
+    for file in /etc/xdg/plasma-workspace/env/*.sh; do . "${file}"; done
+    timeout 25 /usr/libexec/plasma-setup
+    sed -n "s/^LookAndFeelPackage=//p" "${HOME}/.config/kdeglobals"' "$1" 2>/dev/null
+}
+check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup true)"
+check "and the light one" org.aerro.light "$(chosen_in_setup true,false)"
 check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
