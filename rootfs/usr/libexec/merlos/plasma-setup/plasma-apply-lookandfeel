@@ -1,14 +1,15 @@
 #!/bin/sh
 # Called by the first boot assistant instead of that of Plasma: see /etc/xdg/plasma-workspace/env/merlos-setup.sh.
-# It changes the themes that the assistant knows, those of KDE, for the default ones of the distribution.
+# It only knows a light and a dark theme, written in its code: those of KDE, or those of Fedora in its package.
+# Whichever they are, they are changed for the default ones of the distribution.
 default() { # default <key> <theme if there is none>
   kreadconfig6 --file kdeglobals --group KDE --key "$1" --default "$2"
 }
 for arg; do
   shift
   case "${arg}" in
-    org.kde.breeze.desktop) arg="$(default DefaultLightLookAndFeel "${arg}")" ;;
-    org.kde.breezedark.desktop) arg="$(default DefaultDarkLookAndFeel "${arg}")" ;;
+    org.*dark*) arg="$(default DefaultDarkLookAndFeel "${arg}")" ;;
+    org.*) arg="$(default DefaultLightLookAndFeel "${arg}")" ;;
   esac
   set -- "$@" "${arg}"
 done

@@ -58,11 +58,17 @@ sleep 1
 config() { as_user kreadconfig6 --file kdeglobals --group KDE --key "$1"; }
 check "the default theme is ours" org.aerro.light "$(config LookAndFeelPackage)"
 check "and so is its style" aerro "$(config unionStyle)"
-widgets="$(as_user gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript \
-  'print(panels().map(p => p.widgets().map(w => w.type).join(" ")).join(" "))')"
-for widget in org.plasmacenter.tray org.plasmacenter.quicksettings org.plasmacenter.notifications; do
-  check "the taskbar has ${widget}" yes "$([[ "${widgets}" == *"${widget}"* ]] && echo yes || echo "no: ${widgets}")"
-done
+widgets() {
+  as_user gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript \
+    'print(panels().map(p => p.widgets().map(w => w.type).join(" ")).join(" "))'
+}
+check_taskbar() { # check_taskbar <which one>
+  local widget found; found="$(widgets)"
+  for widget in startmenu tray quicksettings notifications; do
+    check "$1 has org.plasmacenter.${widget}" yes "$([[ "${found}" == *"org.plasmacenter.${widget}"* ]] && echo yes || echo "no: ${found}")"
+  done
+}
+check_taskbar "the taskbar"
 check "no failed user services" "" "$(systemctl --user --machine="${USER_NAME}@" list-units --failed --plain --no-legend | awk '{print $1}')"
 
 # --- Merlon Defender
@@ -103,5 +109,13 @@ sleep 1
 systemctl --user --machine="${USER_NAME}@" stop "${assistant}"
 check "it closes" no "$(yes window aegis)"
 open_app aegis-ui aegis security
+
+# The taskbar of an account that chose the dark theme in the first boot assistant; tests/image.sh checks that it gets this theme.
+as_user plasma-apply-lookandfeel --apply org.aerro.dark --resetLayout >/dev/null
+sleep 8
+check "the dark theme is applied" org.aerro.dark "$(config LookAndFeelPackage)"
+check_taskbar "its taskbar"
+say "screenshot dark"
+sleep 1
 
 check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"
