@@ -92,6 +92,15 @@ open_app() { # open_app <program> <window> <screenshot name>
 }
 open_app plasmacenter plasmacenter settings
 open_app taskmanager taskmanager tasks
+# The assistant of the first session is already open, and it is the same program, which never runs twice: with it open,
+# Security would only bring its window to the front and end.
+assistant=app-io.aegis.Setup@autostart.service
+check "the assistant of the first session opens its window" yes "$(yes wait_for 40 window aegis)"
+check "and it is still open" active "$(systemctl --user --machine="${USER_NAME}@" is-active "${assistant}")"
+say "screenshot assistant"
+sleep 1
+systemctl --user --machine="${USER_NAME}@" stop "${assistant}"
+check "it closes" no "$(yes window aegis)"
 open_app aegis-ui aegis security
 
 check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"
