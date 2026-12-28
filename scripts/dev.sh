@@ -60,12 +60,13 @@ case "${cmd}" in
   test) "${ROOT}/tests/vm.py" "${DISK}" "${BUILD}/vm" "$@" ;;
   run)
     # A machine to try it by hand, with a window. Whatever is done inside is kept in build/run.qcow2.
+    # It draws with the graphics card of the computer. The window is SDL because that of GTK opens at 640x480.
     [[ -e "${BUILD}/run.qcow2" ]] || qemu-img create -q -f qcow2 -F raw -b "${DISK}" "${BUILD}/run.qcow2"
     [[ -e "${BUILD}/run-vars.fd" ]] || cp /usr/share/edk2/ovmf/OVMF_VARS.fd "${BUILD}/run-vars.fd"
     exec qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 6144 \
       -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/OVMF_CODE.fd \
       -drive "if=pflash,format=raw,file=${BUILD}/run-vars.fd" -drive "if=virtio,format=qcow2,file=${BUILD}/run.qcow2" \
-      -device virtio-vga,xres=1600,yres=900 -display gtk -device virtio-tablet-pci -device virtio-keyboard-pci \
+      -device virtio-vga-gl,xres=1920,yres=1080 -display sdl,gl=on -device virtio-tablet-pci -device virtio-keyboard-pci \
       -nic user,model=virtio-net-pci "$@" ;;
   *)
     cat <<'HELP'
