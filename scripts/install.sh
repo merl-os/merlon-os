@@ -5,9 +5,31 @@ version="$1" revision="$2"
 
 # Fedora servers fail now and then while they are being updated.
 for _ in 1 2 3 4; do dnf makecache --refresh && break || sleep 30; done
-dnf install -y --setopt=install_weak_deps=False /run/rpms/*/*.rpm
-# Fedora's welcome app: that of Plasma stays.
-dnf remove -y --no-autoremove plasma-welcome-fedora
+
+# What Fedora does not have, always the same file. To update it, change the version and its checksum.
+fetch() { # fetch <url> <sha256> <file>
+  curl -fsSL --retry 4 --retry-delay 30 --retry-all-errors -o "$3" "$1"
+  sha256sum --check --quiet <<<"$2  $3"
+}
+# The firewall that knows which program connects. Merlon Defender asks in its place, so its window is not
+# installed. It lets everything through until the assistant of the first session turns the blocking on.
+opensnitch=1.8.0
+fetch "https://github.com/evilsocket/opensnitch/releases/download/v${opensnitch}/opensnitch-${opensnitch}-1.x86_64.rpm" \
+  e06e9119daf764e56455b61c319e496274c0274bb53bb94a0ff1ab72967fea7d /tmp/opensnitch.rpm
+# Registers the computer in Cloudflare WARP, only if it is chosen in that assistant.
+wgcf=2.3.1
+fetch "https://github.com/ViRb3/wgcf/releases/download/v${wgcf}/wgcf_${wgcf}_linux_amd64" \
+  4fb7a136aa470ece11d17949c7db07b040ec9c604742dc8680bcf1889f85d0c8 /tmp/wgcf
+fetch "https://raw.githubusercontent.com/ViRb3/wgcf/v${wgcf}/LICENSE" 6f59111d0cb4d443c0cda4b85932c1f93a32137e31903b24877899e44e5d4a07 /tmp/wgcf-license
+install -D -m 0755 /tmp/wgcf /usr/bin/wgcf
+install -D -m 0644 /tmp/wgcf-license /usr/share/licenses/wgcf/LICENSE
+
+dnf install -y --setopt=install_weak_deps=False /run/rpms/*/*.rpm libnetfilter_queue info
+# Without its scripts: they start its service, which fails while building an image.
+dnf install -y --setopt=tsflags=noscripts /tmp/opensnitch.rpm
+systemctl enable opensnitch.service
+# The welcome apps would open on top of the assistant of the first session.
+dnf remove -y --no-autoremove plasma-welcome plasma-welcome-fedora
 
 # Which revision of each repository this image is made from.
 install -d /usr/share/merlos

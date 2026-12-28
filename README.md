@@ -17,6 +17,11 @@ something goes wrong you go back to the previous one.
 | [merlon-taskmanager](https://github.com/merl-os/merlon-taskmanager) | Task manager |
 | [merlon-theme](https://github.com/merl-os/merlon-theme) | The style of the apps and of Plasma |
 
+The first time that you sign in, Security asks how to protect the computer: DNS, VPN, firewall and sensors. Each one can be left out, and changed later.
+For this the image also has [OpenSnitch](https://github.com/evilsocket/opensnitch), the firewall that knows which program connects, and
+[wgcf](https://github.com/ViRb3/wgcf), which registers the computer in Cloudflare WARP if that is the VPN you choose. Fedora does not have them:
+`scripts/install.sh` downloads one exact version of each and checks it.
+
 ## How it is released
 
 By hand for now, with `gh workflow run image.yml`: neither changes nor the calendar start it. [CI](.github/workflows/image.yml) takes the latest Kinoite

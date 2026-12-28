@@ -20,7 +20,12 @@ check "programs still treat it as Kinoite" "fedora kinoite" "$(. /usr/lib/os-rel
 check "the revision of each component is known" 4 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
 check "the Merlon Defender watchdog is enabled for every account" enabled "$(systemctl --global is-enabled aegis-watchd.service)"
 check "updates are enabled" enabled "$(systemctl is-enabled rpm-ostreed-automatic.timer)"
-check "Fedora's welcome app is gone" "" "$(rpm -qa plasma-welcome-fedora)"
+check "nothing opens on top of the assistant of the first session" "" "$(rpm -qa plasma-welcome plasma-welcome-fedora)"
+check "and it opens" yes "$([[ -e /etc/xdg/autostart/io.aegis.Setup.desktop ]] && echo yes || echo no)"
+check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
+check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
+check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
+check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
 check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
 check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
 cat /usr/share/merlos/components
