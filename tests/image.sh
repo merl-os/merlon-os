@@ -6,7 +6,7 @@ check() { # check <what> <expected> <actual>
   if [[ "$2" == "$3" ]]; then echo "ok     $1"; else printf 'FAIL   %s: expected "%s", got:\n%s\n' "$1" "$2" "$3" && failed=1; fi
 }
 
-ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults selawik-fonts
+ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults plasmacenter-sharing selawik-fonts
   taskmanager aerro-theme aerro-theme-defaults)
 check "all the packages are there" "" "$(rpm -q "${ours[@]}" | grep 'not installed')"
 check "and their files have not changed" "" "$(rpm -V "${ours[@]}")"
@@ -38,6 +38,11 @@ check "it lets everything through until then" allow "$(python3 -c 'import json; 
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
 check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
 check "the memory of the programs that crash is not saved" none "$(systemd-analyze cat-config systemd/coredump.conf | sed -n 's/^Storage=//p' | tail -1)"
+check "the sign-in is as authselect left it" yes "$(authselect check >/dev/null && echo yes || echo no)"
+check "it tells the password to the service that shares folders" "2 1" "$(grep -c pam_plasmacenter_sharing.so /etc/pam.d/postlogin) $(grep -c 'include *postlogin' /etc/pam.d/polkit-1)"
+check "and SELinux lets it" 1 "$(semodule --list-modules=full | grep -c '^200 plasmacenter_sharing ')"
+check "nothing is shared until somebody asks" "disabled disabled disabled" "$(systemctl is-enabled smb.service wsdd.service plasmacenter-sharing.service | xargs)"
+check "there is only one way to share folders" "" "$(rpm -qa kdenetwork-filesharing)"
 check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
 check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
 cat /usr/share/merlos/components

@@ -22,6 +22,9 @@ For this the image also has [OpenSnitch](https://github.com/evilsocket/opensnitc
 [wgcf](https://github.com/ViRb3/wgcf), which registers the computer in Cloudflare WARP if that is the VPN you choose. Fedora does not have them:
 `scripts/install.sh` downloads one exact version of each and checks it.
 
+Folders are shared from their menu, or with `sharectl`, and are opened from other computers with the accounts and the passwords of this one. How that works, and
+what it means for security, is explained in [merlon-control-panel](https://github.com/merl-os/merlon-control-panel/blob/main/distro/sharing/README.md).
+
 ## How it is released
 
 By hand for now, with `gh workflow run image.yml`: neither changes nor the calendar start it. [CI](.github/workflows/image.yml) takes the latest Kinoite
