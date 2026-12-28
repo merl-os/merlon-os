@@ -26,6 +26,7 @@ check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled 
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
 check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
+check "the memory of the programs that crash is not saved" none "$(systemd-analyze cat-config systemd/coredump.conf | sed -n 's/^Storage=//p' | tail -1)"
 check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
 check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
 cat /usr/share/merlos/components
