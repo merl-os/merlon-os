@@ -92,6 +92,6 @@ open_app() { # open_app <program> <window> <screenshot name>
 }
 open_app plasmacenter plasmacenter settings
 open_app taskmanager taskmanager tasks
-open_app aegis-gtk aegis security
+open_app aegis-ui aegis security
 
 check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"
