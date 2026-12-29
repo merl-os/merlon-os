@@ -66,6 +66,12 @@ check "it lets everything through until then" allow "$(python3 -c 'import json; 
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
 check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
 check "the memory of the programs that crash is not saved" none "$(systemd-analyze cat-config systemd/coredump.conf | sed -n 's/^Storage=//p' | tail -1)"
+# The first boot assistant tells what protects the computer from the first day, and leaves out what it does not find.
+says() { grep -qxF -- "$2" "$1" 2>/dev/null && echo yes || echo no; } # says <file> <line>
+check "the kernel is hardened" yes "$(says /etc/sysctl.d/99-aegis-hardening.conf "kernel.yama.ptrace_scope = 2")"
+check "each Wi-Fi network sees a different address" yes "$(NetworkManager --print-config | grep -qxF wifi.cloned-mac-address=stable && echo yes || echo no)"
+check "new accounts clear the clipboard and turn Bluetooth off by themselves" "30 10" "$(sed -n 's/.* = //p' /etc/skel/.config/aegis/privacy.toml | xargs)"
+check "new versions are downloaded by themselves" yes "$(says /etc/rpm-ostreed.conf "AutomaticUpdatePolicy=stage")"
 check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
 check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
 cat /usr/share/merlos/components
