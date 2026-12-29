@@ -113,6 +113,7 @@ open_app() { # open_app <program> <window> <screenshot name>
 }
 open_app plasmacenter plasmacenter settings
 open_app taskmanager taskmanager tasks
+open_app merlonterminal merlonterminal terminal
 # The assistant of the first session is already open, and it is the same program, which never runs twice: with it open,
 # Security would only bring its window to the front and end.
 assistant=app-io.aegis.Setup@autostart.service

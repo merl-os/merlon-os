@@ -33,6 +33,10 @@ dnf remove -y --no-autoremove plasma-welcome plasma-welcome-fedora
 # Our first boot assistant opens in the session of that of Plasma, which stays for whenever ours fails.
 sed -i 's|^Exec=/usr/libexec/plasma-setup$|Exec=/usr/libexec/merlos-setup-session|' /usr/share/plasma-setup/plasma-setup.desktop
 grep -qx 'Exec=/usr/libexec/merlos-setup-session' /usr/share/plasma-setup/plasma-setup.desktop
+# Our terminal takes the place of Konsole, its key included. Konsole stays, because Plasma needs it to look into the
+# programs that crash, but not in the menu.
+rm /usr/share/kglobalaccel/org.kde.konsole.desktop
+sed -i -e '/^X-KDE-Shortcuts=/d' -e '0,/^\[Desktop Entry\]$/s//&\nNoDisplay=true/' /usr/share/applications/org.kde.konsole.desktop
 
 # Which revision of each repository this image is made from.
 install -d /usr/share/merlos
