@@ -17,7 +17,7 @@ check "their programs and plugins load" "" "$(rpm -ql "${ours[@]}" | grep -E '^/
 done)"
 check "it is called MerlOS" MerlOS "$(. /usr/lib/os-release && echo "${NAME}")"
 check "programs still treat it as Kinoite" "fedora kinoite" "$(. /usr/lib/os-release && echo "${ID} ${VARIANT_ID}")"
-check "the revision of each component is known" 5 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
+check "the revision of each component is known" 6 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
 check "the Merlon Defender watchdog is enabled for every account" enabled "$(systemctl --global is-enabled aegis-watchd.service)"
 check "the terminal is ours" merlonterminal.desktop "$(sh -c '. /etc/xdg/plasma-workspace/env/merlos-defaults.sh; kreadconfig6 --file kdeglobals --group General --key TerminalService')"
 check "and there is only one in the menu" "" "$(desktop-file-validate --no-hints /usr/share/applications/org.kde.konsole.desktop 2>&1 | grep error; grep -L '^NoDisplay=true' /usr/share/applications/org.kde.konsole.desktop)"
