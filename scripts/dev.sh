@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 read -ra PODMAN <<<"${PODMAN:-podman}"
 IMAGE="${MERLOS_IMAGE:-localhost/merlon-os:dev}"
 BASE_IMAGE="${BASE_IMAGE:-quay.io/fedora-ostree-desktops/kinoite:45}"
-COMPONENTS=(merlon-defender merlon-control-panel merlon-taskmanager merlon-theme merlon-store)
+COMPONENTS=(merlon-defender merlon-control-panel merlon-taskmanager merlon-terminal merlon-theme merlon-store)
 BUILD="${ROOT}/build"
 DISK="${BUILD}/disk.raw"
 

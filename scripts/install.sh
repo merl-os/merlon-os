@@ -30,6 +30,10 @@ dnf install -y --setopt=tsflags=noscripts /tmp/opensnitch.rpm
 systemctl enable opensnitch.service
 # The welcome apps would open on top of the assistant of the first session.
 dnf remove -y --no-autoremove plasma-welcome plasma-welcome-fedora
+# Our terminal takes the place of Konsole, its key included. Konsole stays, because Plasma needs it to look into the
+# programs that crash, but not in the menu.
+rm /usr/share/kglobalaccel/org.kde.konsole.desktop
+sed -i -e '/^X-KDE-Shortcuts=/d' -e '0,/^\[Desktop Entry\]$/s//&\nNoDisplay=true/' /usr/share/applications/org.kde.konsole.desktop
 
 # Merlon Store takes the place of Discover, which stays for what the store does not do: Settings opens it to install
 # firmware, and it opens .flatpak files. It is neither in the Start menu nor announces updates.
