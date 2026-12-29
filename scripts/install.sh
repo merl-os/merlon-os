@@ -30,6 +30,10 @@ dnf install -y --setopt=tsflags=noscripts /tmp/opensnitch.rpm
 systemctl enable opensnitch.service
 # The welcome apps would open on top of the assistant of the first session.
 dnf remove -y --no-autoremove plasma-welcome plasma-welcome-fedora
+# Our terminal takes the place of Konsole, its key included. Konsole stays, because Plasma needs it to look into the
+# programs that crash, but not in the menu.
+rm /usr/share/kglobalaccel/org.kde.konsole.desktop
+sed -i -e '/^X-KDE-Shortcuts=/d' -e '0,/^\[Desktop Entry\]$/s//&\nNoDisplay=true/' /usr/share/applications/org.kde.konsole.desktop
 
 # Which revision of each repository this image is made from.
 install -d /usr/share/merlos
