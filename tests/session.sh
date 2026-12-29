@@ -1,32 +1,11 @@
 #!/usr/bin/env bash
 # Checks inside the virtual machine of tests/vm.py. It is not part of the image.
-# "setup" runs before the login screen, and "run" after it.
 set -uo pipefail
 
 OUT=/dev/virtio-ports/merlon.test
 USER_NAME=demo
 
 say() { printf '%s\n' "$*" >"${OUT}"; }
-
-if [[ "$1" == setup ]]; then
-  # There is nobody here to answer the first boot assistant: this is what it does with the answers, and with its permissions.
-  # The protections are left for the assistant of Security, which is tested later.
-  answers='{"locale": ["LANG=en_US.UTF-8"], "keyboard": {"layout": "es", "variant": ""}, "timeZone": "Europe/Madrid", "hostName": "torre",
-    "account": {"name": "'"${USER_NAME}"'", "fullName": "Demo", "password": "mirlo-1234", "avatar": "/usr/share/plasma/avatars/MerlOS/Fox.png"},
-    "look": {"dark": false, "accent": "", "wallpaper": "PlasmaCenter"}}'
-  told="$(runuser -u plasma-setup -- pkexec --disable-internal-agent /usr/libexec/merlos-setup-helper <<<"${answers}" 2>&1)"
-  say "       first boot assistant: ${told//$'\n'/ | }"
-  # To share folders below: polkit has nobody to ask.
-  useradd -m sharer
-  useradd -m friend
-  printf 'sharer:Blue-House-77\nfriend:Green-Sea-88\n' | chpasswd
-  printf 'polkit.addRule(function(action, subject) { if (action.id == "org.plasmacenter.sharing.share" && subject.user == "sharer") return "yes"; });\n' \
-    >/etc/polkit-1/rules.d/10-test.rules
-  mkdir -p /etc/plasmalogin.conf.d
-  printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
-  say "booted $(. /usr/lib/os-release && echo "${PRETTY_NAME}")"
-  exit
-fi
 
 finish() {
   journalctl -b --no-pager -o short-monotonic >/dev/virtio-ports/merlon.journal 2>/dev/null
@@ -47,6 +26,44 @@ as_user() { # with the environment of their session, as if opened from the deskt
   systemd-run --user --machine="${USER_NAME}@" --quiet --pipe --wait --collect "$@" 2>/dev/null
 }
 yes() { "$@" >/dev/null 2>&1 && echo yes || echo no; }
+window() { # window <class or title>
+  as_user gdbus call --session --dest org.kde.KWin --object-path /WindowsRunner --method org.kde.krunner1.Match "$1" | grep -q "'"
+}
+
+# --- The first boot: nobody has an account yet, and only the assistant can be on screen
+say "booted $(. /usr/lib/os-release && echo "${PRETTY_NAME}")"
+USER_NAME=plasma-setup
+check "the first boot assistant opens its window" yes "$(yes wait_for 120 window merlos-setup)"
+sleep 12 # what opens by itself with the session takes a while
+say "screenshot firstboot"
+sleep 1
+check "it is still open" yes "$(yes pgrep -u plasma-setup -x merlos-setup)"
+check "without anything wrong in its pages" "" "$(journalctl -b --no-pager -o cat _COMM=merlos-setup | grep -F org/merlos/setup/)"
+check "and nothing opens on top of it" "no no" "$(yes window aegis) $(yes window plasma-setup)"
+check "Security does not ask about connections in the meantime" "inactive no" \
+  "$(systemctl --user --machine="${USER_NAME}@" is-active aegis-watchd.service) $(yes test -e /tmp/osui.sock)"
+# There is nobody here to answer it: this is what it does with the answers, and with its permissions. The protections are
+# left for the assistant of Security, which is tested later.
+USER_NAME=demo
+answers='{"locale": ["LANG=en_US.UTF-8"], "keyboard": {"layout": "es", "variant": ""}, "timeZone": "Europe/Madrid", "hostName": "torre",
+  "account": {"name": "'"${USER_NAME}"'", "fullName": "Demo", "password": "mirlo-1234", "avatar": "/usr/share/plasma/avatars/MerlOS/Fox.png"},
+  "look": {"dark": false, "accent": "", "wallpaper": "PlasmaCenter"}}'
+told="$(runuser -u plasma-setup -- pkexec --disable-internal-agent /usr/libexec/merlos-setup-helper <<<"${answers}" 2>&1)"
+say "       first boot assistant: ${told//$'\n'/ | }"
+# To share folders below: polkit has nobody to ask.
+useradd -m sharer
+useradd -m friend
+printf 'sharer:Blue-House-77\nfriend:Green-Sea-88\n' | chpasswd
+printf 'polkit.addRule(function(action, subject) { if (action.id == "org.plasmacenter.sharing.share" && subject.user == "sharer") return "yes"; });\n' \
+  >/etc/polkit-1/rules.d/10-test.rules
+# When it ends, it logs out. Cutting its session instead leaves programs of Plasma waiting, and systemd ends them as if they had crashed.
+systemctl --user --machine=plasma-setup@ stop 'app-plasma\x2dsetup@autostart.service'
+USER_NAME=plasma-setup as_user gdbus call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logout
+check "its session ends" yes "$(yes wait_for 60 bash -c '[[ "$(systemctl is-active user@"$(id -u plasma-setup)".service)" == inactive ]]')"
+# That of the new account starts by itself.
+mkdir -p /etc/plasmalogin.conf.d
+printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
+systemctl restart display-manager
 
 # --- The system
 state="$(timeout 120 systemctl is-system-running --wait)"
@@ -126,9 +143,6 @@ check "without shared folders, Samba stops and forgets them" "inactive 0" "$(sys
 check "SELinux has not stopped anything of it" "" "$(journalctl -b --no-pager -o cat -g 'avc: +denied.*(plasmacenter|smbd|samba)' | head -3)"
 
 # --- The apps: they must open their window, and not just stay alive
-window() { # window <class or title>
-  as_user gdbus call --session --dest org.kde.KWin --object-path /WindowsRunner --method org.kde.krunner1.Match "$1" | grep -q "'"
-}
 open_app() { # open_app <program> <window> <screenshot name>
   systemd-run --user --machine="${USER_NAME}@" --quiet --collect --unit="test-$3" "$1" 2>/dev/null
   check "$1 opens its window" yes "$(yes wait_for 40 window "$2")"

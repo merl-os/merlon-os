@@ -4,6 +4,10 @@ on:
   # Only by hand for now, so as not to build images that nobody needs. It takes the latest from Fedora
   # and from the main branch of the six components.
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch of the components, in those that have it. To test before merging; only that of main is published
+        default: main
 
 permissions:
   contents: read
@@ -28,10 +32,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Find its branch
+        id: branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+          REPOSITORY: https://github.com/merl-os/${{ matrix.component }}
+        run: |
+          git ls-remote --exit-code "$REPOSITORY" "refs/heads/$BRANCH" || BRANCH=main
+          echo "name=$BRANCH" >>"$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
         with:
           repository: merl-os/${{ matrix.component }}
-          ref: main
+          ref: refs/heads/${{ steps.branch.outputs.name }}
           path: components/${{ matrix.component }}
           persist-credentials: false
 
@@ -47,6 +60,8 @@ jobs:
           done
 
       - name: Package it and run its tests
+        env:
+          REF: ${{ steps.branch.outputs.name }}
         run: SOURCES="$PWD/components" scripts/dev.sh packages "${{ matrix.component }}"
 
       - uses: actions/upload-artifact@v7
@@ -108,7 +123,7 @@ jobs:
           retention-days: 14
 
       - name: Publish it
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && inputs.branch == 'main' && github.event_name != 'pull_request'
         env:
           GHCR_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
