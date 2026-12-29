@@ -6,7 +6,7 @@ check() { # check <what> <expected> <actual>
   if [[ "$2" == "$3" ]]; then echo "ok     $1"; else printf 'FAIL   %s: expected "%s", got:\n%s\n' "$1" "$2" "$3" && failed=1; fi
 }
 
-ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults selawik-fonts
+ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults merlos-setup selawik-fonts
   taskmanager merlonterminal appstore aerro-theme aerro-theme-defaults)
 check "all the packages are there" "" "$(rpm -q "${ours[@]}" | grep 'not installed')"
 check "and their files have not changed" "" "$(rpm -V "${ours[@]}")"
@@ -52,6 +52,17 @@ QML
 }
 check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup true)"
 check "and the light one" org.aerro.light "$(chosen_in_setup true,false)"
+check "the one that opens is that of MerlOS" /usr/libexec/merlos-setup-session "$(sed -n 's/^Exec=//p' /usr/share/plasma-setup/plasma-setup.desktop)"
+# What the session runs, with nobody to answer: it has to stay open. 124 is that it was ended by timeout.
+opens() { # opens <program>
+  runuser -u plasma-setup -- env -i PATH=/usr/bin USER=plasma-setup LANG=C.UTF-8 XDG_CONFIG_DIRS=/etc/xdg XDG_CURRENT_DESKTOP=KDE \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software sh -c '
+    export HOME="$(mktemp -d -p /tmp)" XDG_RUNTIME_DIR="$(mktemp -d -p /tmp)"
+    timeout 15 "$0"
+    echo $?' "$1" 2>/tmp/opens.log | tail -1
+}
+check "it opens, and does not end by itself" 124 "$(opens /usr/libexec/merlos-setup)"
+check "without anything wrong in its pages" "" "$(grep -E 'org/merlos/setup.*(Error|Unable|not defined|is not)' /tmp/opens.log)"
 check "the store takes the place of Discover in the menu" yes "$(grep -q '^NoDisplay=true$' /usr/share/applications/org.kde.discover.desktop && echo yes || echo no)"
 check "and announces the updates" "no yes" "$([[ -e /etc/xdg/autostart/org.kde.discover.notifier.desktop ]] && echo yes || echo no) $(
   [[ -e /usr/share/systemd/user/graphical-session.target.wants/appstore-updates.timer ]] && echo yes || echo no)"
@@ -63,6 +74,12 @@ check "it lets everything through until then" allow "$(python3 -c 'import json; 
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
 check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
 check "the memory of the programs that crash is not saved" none "$(systemd-analyze cat-config systemd/coredump.conf | sed -n 's/^Storage=//p' | tail -1)"
+# The first boot assistant tells what protects the computer from the first day, and leaves out what it does not find.
+says() { grep -qxF -- "$2" "$1" 2>/dev/null && echo yes || echo no; } # says <file> <line>
+check "the kernel is hardened" yes "$(says /etc/sysctl.d/99-aegis-hardening.conf "kernel.yama.ptrace_scope = 2")"
+check "each Wi-Fi network sees a different address" yes "$(NetworkManager --print-config | grep -qxF wifi.cloned-mac-address=stable && echo yes || echo no)"
+check "new accounts clear the clipboard and turn Bluetooth off by themselves" "30 10" "$(sed -n 's/.* = //p' /etc/skel/.config/aegis/privacy.toml | xargs)"
+check "new versions are downloaded by themselves" yes "$(says /etc/rpm-ostreed.conf "AutomaticUpdatePolicy=stage")"
 check "a single kernel, with its initramfs" 1 "$(find /usr/lib/modules -name initramfs.img | wc -l)"
 check "our packages are for this version of Fedora" "" "$(rpm -q --qf '%{NAME} %{RELEASE}\n' "${ours[@]}" | grep -v "\.fc$(rpm -E %fedora)$")"
 cat /usr/share/merlos/components

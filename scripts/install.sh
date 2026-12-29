@@ -12,7 +12,7 @@ fetch() { # fetch <url> <sha256> <file>
   sha256sum --check --quiet <<<"$2  $3"
 }
 # The firewall that knows which program connects. Merlon Defender asks in its place, so its window is not
-# installed. It lets everything through until the assistant of the first session turns the blocking on.
+# installed. It lets everything through until the first boot assistant turns the blocking on.
 opensnitch=1.8.0
 fetch "https://github.com/evilsocket/opensnitch/releases/download/v${opensnitch}/opensnitch-${opensnitch}-1.x86_64.rpm" \
   e06e9119daf764e56455b61c319e496274c0274bb53bb94a0ff1ab72967fea7d /tmp/opensnitch.rpm
@@ -30,6 +30,9 @@ dnf install -y --setopt=tsflags=noscripts /tmp/opensnitch.rpm
 systemctl enable opensnitch.service
 # The welcome apps would open on top of the assistant of the first session.
 dnf remove -y --no-autoremove plasma-welcome plasma-welcome-fedora
+# Our first boot assistant opens in the session of that of Plasma, which stays for whenever ours fails.
+sed -i 's|^Exec=/usr/libexec/plasma-setup$|Exec=/usr/libexec/merlos-setup-session|' /usr/share/plasma-setup/plasma-setup.desktop
+grep -qx 'Exec=/usr/libexec/merlos-setup-session' /usr/share/plasma-setup/plasma-setup.desktop
 # Our terminal takes the place of Konsole, its key included. Konsole stays, because Plasma needs it to look into the
 # programs that crash, but not in the menu.
 rm /usr/share/kglobalaccel/org.kde.konsole.desktop
