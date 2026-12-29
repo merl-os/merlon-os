@@ -24,7 +24,7 @@ fetch "https://raw.githubusercontent.com/ViRb3/wgcf/v${wgcf}/LICENSE" 6f59111d0c
 install -D -m 0755 /tmp/wgcf /usr/bin/wgcf
 install -D -m 0644 /tmp/wgcf-license /usr/share/licenses/wgcf/LICENSE
 
-dnf install -y --setopt=install_weak_deps=False /run/rpms/*/*.rpm libnetfilter_queue info
+dnf install -y --setopt=install_weak_deps=False /run/rpms/*/*.rpm libnetfilter_queue info appstream-data
 # Without its scripts: they start its service, which fails while building an image.
 dnf install -y --setopt=tsflags=noscripts /tmp/opensnitch.rpm
 systemctl enable opensnitch.service
@@ -59,6 +59,13 @@ rm -rf /var/lib/authselect
 # polkit ends before it gets to postlogin: with "substack", it goes on.
 sed 's/^auth\s\+include\s\+system-auth$/auth       substack     system-auth\nauth       include      postlogin/' /usr/lib/pam.d/polkit-1 >/etc/pam.d/polkit-1
 grep -q postlogin /etc/pam.d/polkit-1
+
+# Merlon Store takes the place of Discover, which stays for what the store does not do: Settings opens it to install
+# firmware, and it opens .flatpak files. It is neither in the Start menu nor announces updates.
+discover=/usr/share/applications/org.kde.discover.desktop
+sed -i '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${discover}"
+grep -q '^NoDisplay=true$' "${discover}"
+rm -f /etc/xdg/autostart/org.kde.discover.notifier.desktop
 
 # Which revision of each repository this image is made from.
 install -d /usr/share/merlos

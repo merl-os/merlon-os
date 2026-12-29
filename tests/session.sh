@@ -118,7 +118,9 @@ check "but cannot write" no "$(opens friend Green-Sea-89 'put /etc/hostname a')"
 check "who shares it can" yes "$(opens sharer Blue-House-78 'put /etc/hostname b')"
 check "with another password, nobody enters" no "$(opens friend wrong ls)"
 check "the homes are not shared" no "$(yes smbclient -U sharer%Blue-House-78 //127.0.0.1/sharer -c ls)"
-check "the firewall is only open to the local network" yes "$([[ "$(firewall-cmd --list-rich-rules)" == *'source address='*'port="445"'* && -z "$(firewall-cmd --list-services | grep -w samba)" ]] && echo yes || echo no)"
+rules="$(firewall-cmd --list-rich-rules)" services=" $(firewall-cmd --list-services) "
+check "the firewall is only open to the local network" yes \
+  "$([[ "${rules}" == *'source address='*'port="445"'* && "${services}" != *" samba "* ]] && echo yes || echo "no: ${rules};${services}")"
 sharer sharectl remove Pictures
 check "without shared folders, Samba stops and forgets them" "inactive 0" "$(systemctl is-active smb.service) $(pdbedit -L | wc -l)"
 check "SELinux has not stopped anything of it" "" "$(journalctl -b --no-pager -o cat -g 'avc: +denied.*(plasmacenter|smbd|samba)' | head -3)"
@@ -138,6 +140,7 @@ open_app() { # open_app <program> <window> <screenshot name>
 }
 open_app plasmacenter plasmacenter settings
 open_app taskmanager taskmanager tasks
+open_app appstore appstore store
 open_app merlonterminal merlonterminal terminal
 # The assistant of the first session is already open, and it is the same program, which never runs twice: with it open,
 # Security would only bring its window to the front and end.
