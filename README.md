@@ -15,9 +15,13 @@ something goes wrong you go back to the previous one.
 | [merlon-defender](https://github.com/merl-os/merlon-defender) | Security centre, program isolation, encrypted vaults and a hardened kernel |
 | [merlon-control-panel](https://github.com/merl-os/merlon-control-panel) | Settings, Start menu, taskbar, windows, icons and fonts |
 | [merlon-taskmanager](https://github.com/merl-os/merlon-taskmanager) | Task manager |
+| [merlon-terminal](https://github.com/merl-os/merlon-terminal) | Terminal, with its tabs in the title bar |
 | [merlon-theme](https://github.com/merl-os/merlon-theme) | The style of the apps and of Plasma |
 
-The first time that you sign in, Security asks how to protect the computer: DNS, VPN, firewall and sensors. Each one can be left out, and changed later.
+The first time that it starts, an assistant asks for the language, the keyboard, the network, your account and its picture, the look, and how to
+protect the computer: DNS, VPN, firewall and sensors. Each protection can be left out, and changed later. It is `distro/setup` of merlon-control-panel, and
+it opens in the session of that of Plasma, `plasma-setup`, which stays for whenever ours fails or somebody chooses it. In the accounts that are created
+afterwards, Security asks about the protections the first time that they sign in.
 For this the image also has [OpenSnitch](https://github.com/evilsocket/opensnitch), the firewall that knows which program connects, and
 [wgcf](https://github.com/ViRb3/wgcf), which registers the computer in Cloudflare WARP if that is the VPN you choose. Fedora does not have them:
 `scripts/install.sh` downloads one exact version of each and checks it.
@@ -28,7 +32,7 @@ what it means for security, is explained in [merlon-control-panel](https://githu
 ## How it is released
 
 By hand for now, with `gh workflow run image.yml`: neither changes nor the calendar start it. [CI](.github/workflows/image.yml) takes the latest Kinoite
-and the `main` branch of the four components, and:
+and the `main` branch of the five components, and:
 
 1. packages each component, which has to pass its own tests;
 2. builds the image and checks it without booting it (`tests/image.sh`);
@@ -52,10 +56,10 @@ Inside the system, `/usr/share/merlos/components` says which revision of each re
 
 ## Build it yourself
 
-You need Podman, QEMU with KVM and `bcvk` (it is in Fedora), and the four components in sibling folders. It does not need root.
+You need Podman, QEMU with KVM and `bcvk` (it is in Fedora), and the five components in sibling folders. It does not need root.
 
 ```sh
-for repo in os defender control-panel taskmanager theme; do git clone https://github.com/merl-os/merlon-$repo.git; done
+for repo in os defender control-panel taskmanager terminal theme; do git clone https://github.com/merl-os/merlon-$repo.git; done
 cd merlon-os
 scripts/dev.sh packages   # packages the main branch of the components (REF=<branch> for another one)
 scripts/dev.sh image      # builds the image

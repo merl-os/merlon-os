@@ -6,8 +6,8 @@ check() { # check <what> <expected> <actual>
   if [[ "$2" == "$3" ]]; then echo "ok     $1"; else printf 'FAIL   %s: expected "%s", got:\n%s\n' "$1" "$2" "$3" && failed=1; fi
 }
 
-ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults plasmacenter-sharing selawik-fonts
-  taskmanager aerro-theme aerro-theme-defaults)
+ours=(aegis aegis-admin aegis-defaults plasmacenter plasmacenter-desktop plasmacenter-defaults plasmacenter-sharing merlos-setup selawik-fonts
+  taskmanager merlonterminal aerro-theme aerro-theme-defaults)
 check "all the packages are there" "" "$(rpm -q "${ours[@]}" | grep 'not installed')"
 check "and their files have not changed" "" "$(rpm -V "${ours[@]}")"
 check "no dependency is missing" "" "$(rpm -Va --nofiles --nodigest 2>&1)"
@@ -17,27 +17,63 @@ check "their programs and plugins load" "" "$(rpm -ql "${ours[@]}" | grep -E '^/
 done)"
 check "it is called MerlOS" MerlOS "$(. /usr/lib/os-release && echo "${NAME}")"
 check "programs still treat it as Kinoite" "fedora kinoite" "$(. /usr/lib/os-release && echo "${ID} ${VARIANT_ID}")"
-check "the revision of each component is known" 4 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
+check "the revision of each component is known" 5 "$(grep -cE '^merlon-[a-z-]+ [0-9a-f]{40}' /usr/share/merlos/components)"
 check "the Merlon Defender watchdog is enabled for every account" enabled "$(systemctl --global is-enabled aegis-watchd.service)"
+check "the terminal is ours" merlonterminal.desktop "$(sh -c '. /etc/xdg/plasma-workspace/env/merlos-defaults.sh; kreadconfig6 --file kdeglobals --group General --key TerminalService')"
+check "and there is only one in the menu" "" "$(desktop-file-validate --no-hints /usr/share/applications/org.kde.konsole.desktop 2>&1 | grep error; grep -L '^NoDisplay=true' /usr/share/applications/org.kde.konsole.desktop)"
 check "updates are enabled" enabled "$(systemctl is-enabled rpm-ostreed-automatic.timer)"
 check "nothing opens on top of the assistant of the first session" "" "$(rpm -qa plasma-welcome plasma-welcome-fedora)"
 check "and it opens" yes "$([[ -e /etc/xdg/autostart/io.aegis.Setup.desktop ]] && echo yes || echo no)"
-# The first boot assistant applies the themes of KDE by their name, and the new account inherits the result: its
-# taskbar and its widgets come from there. This does the same as its "Dark Theme" switch, in its environment.
-chosen_in_setup() { # chosen_in_setup <theme the assistant asks for>
-  timeout 30 runuser -u plasma-setup -- env -i PATH=/usr/bin QT_QPA_PLATFORM=offscreen XDG_CONFIG_DIRS=/etc/xdg sh -c '
+# The first boot assistant applies a theme by its name, and the new account inherits the result: its taskbar and its
+# widgets come from there. This opens the assistant itself, with one more page that moves its "Dark Theme" switch.
+chosen_in_setup() { # chosen_in_setup <values given to the switch, one after another>
+  timeout 60 runuser -u plasma-setup -- env -i PATH=/usr/bin LANG=C.UTF-8 USER=plasma-setup XDG_CONFIG_DIRS=/etc/xdg \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software sh -c '
     export HOME="$(mktemp -d -p /tmp)"
-    for file in /etc/xdg/plasma-workspace/env/*.sh; do . "${file}"; done
-    plasma-apply-lookandfeel --apply "$0"
-    kreadconfig6 --file "${HOME}/.config/kdeglobals" --group KDE --key LookAndFeelPackage' "$1" 2>/dev/null | tail -1
+    page="${HOME}/.local/share/plasma/packages/org.merlos.test"
+    mkdir -p "${page}/contents/ui"
+    cat >"${page}/metadata.json" <<JSON
+{"KPackageStructure": "KDE/PlasmaSetup", "KPlugin": {"Id": "org.merlos.test", "Name": "Test"}, "X-KDE-Weight": -1}
+JSON
+    cat >"${page}/contents/ui/main.qml" <<QML
+import QtQuick
+import org.kde.plasmasetup.components
+import org.kde.plasmasetup.prepareutil
+SetupModule {
+    Component.onCompleted: {
+        for (const dark of [$0]) PrepareUtil.usingDarkTheme = dark;
+        Qt.callLater(Qt.exit, 0);
+    }
 }
-check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup org.kde.breezedark.desktop)"
-check "and the light one" org.aerro.light "$(chosen_in_setup org.kde.breeze.desktop)"
+QML
+    for file in /etc/xdg/plasma-workspace/env/*.sh; do . "${file}"; done
+    timeout 25 /usr/libexec/plasma-setup
+    sed -n "s/^LookAndFeelPackage=//p" "${HOME}/.config/kdeglobals"' "$1" 2>/dev/null
+}
+check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(chosen_in_setup true)"
+check "and the light one" org.aerro.light "$(chosen_in_setup true,false)"
+check "the one that opens is that of MerlOS" /usr/libexec/merlos-setup-session "$(sed -n 's/^Exec=//p' /usr/share/plasma-setup/plasma-setup.desktop)"
+# What the session runs, with nobody to answer: it has to stay open. 124 is that it was ended by timeout.
+opens() { # opens <program>
+  runuser -u plasma-setup -- env -i PATH=/usr/bin USER=plasma-setup LANG=C.UTF-8 XDG_CONFIG_DIRS=/etc/xdg XDG_CURRENT_DESKTOP=KDE \
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software sh -c '
+    export HOME="$(mktemp -d -p /tmp)" XDG_RUNTIME_DIR="$(mktemp -d -p /tmp)"
+    timeout 15 "$0"
+    echo $?' "$1" 2>/tmp/opens.log | tail -1
+}
+check "it opens, and does not end by itself" 124 "$(opens /usr/libexec/merlos-setup)"
+check "without anything wrong in its pages" "" "$(grep -E 'org/merlos/setup.*(Error|Unable|not defined|is not)' /tmp/opens.log)"
 check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"
 check "its programs load, and that of WARP" "" "$(for program in opensnitchd wgcf; do ldd -r "/usr/bin/${program}" 2>&1 | grep -E 'not found|undefined symbol|No such file'; done)"
 check "the memory of the programs that crash is not saved" none "$(systemd-analyze cat-config systemd/coredump.conf | sed -n 's/^Storage=//p' | tail -1)"
+# The first boot assistant tells what protects the computer from the first day, and leaves out what it does not find.
+says() { grep -qxF -- "$2" "$1" 2>/dev/null && echo yes || echo no; } # says <file> <line>
+check "the kernel is hardened" yes "$(says /etc/sysctl.d/99-aegis-hardening.conf "kernel.yama.ptrace_scope = 2")"
+check "each Wi-Fi network sees a different address" yes "$(NetworkManager --print-config | grep -qxF wifi.cloned-mac-address=stable && echo yes || echo no)"
+check "new accounts clear the clipboard and turn Bluetooth off by themselves" "30 10" "$(sed -n 's/.* = //p' /etc/skel/.config/aegis/privacy.toml | xargs)"
+check "new versions are downloaded by themselves" yes "$(says /etc/rpm-ostreed.conf "AutomaticUpdatePolicy=stage")"
 check "the sign-in is as authselect left it" yes "$(authselect check >/dev/null && echo yes || echo no)"
 check "it tells the password to the service that shares folders" "2 1" "$(grep -c pam_plasmacenter_sharing.so /etc/pam.d/postlogin) $(grep -c 'include *postlogin' /etc/pam.d/polkit-1)"
 check "and SELinux lets it" 1 "$(semodule --list-modules=full | grep -c '^200 plasmacenter_sharing ')"
