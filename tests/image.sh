@@ -67,6 +67,7 @@ check "without anything wrong in its pages" "" "$(grep -F 'org/merlos/setup/' /t
 systemd-tmpfiles --create --prefix=/run/plasma-setup 2>/dev/null
 check "and the assistant of Security does not open on top of it" false "$(runuser -u plasma-setup -- env HOME=/run/plasma-setup \
   kreadconfig6 --file aegis-setuprc --group General --key Pending --default true)"
+check "nor does it ask about connections" /dev/null "$(readlink /run/plasma-setup/.config/systemd/user/aegis-watchd.service)"
 check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"

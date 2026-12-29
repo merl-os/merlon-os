@@ -40,6 +40,8 @@ sleep 1
 check "it is still open" yes "$(yes pgrep -u plasma-setup -x merlos-setup)"
 check "without anything wrong in its pages" "" "$(journalctl -b --no-pager -o cat _COMM=merlos-setup | grep -F org/merlos/setup/)"
 check "and nothing opens on top of it" "no no" "$(yes window aegis) $(yes window plasma-setup)"
+check "Security does not ask about connections in the meantime" "inactive no" \
+  "$(systemctl --user --machine="${USER_NAME}@" is-active aegis-watchd.service) $(yes test -e /tmp/osui.sock)"
 # There is nobody here to answer it: this is what it does with the answers, and with its permissions. The protections are
 # left for the assistant of Security, which is tested later.
 USER_NAME=demo
