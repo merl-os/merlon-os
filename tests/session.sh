@@ -50,12 +50,14 @@ answers='{"locale": ["LANG=en_US.UTF-8"], "keyboard": {"layout": "es", "variant"
   "look": {"dark": false, "accent": "", "wallpaper": "PlasmaCenter"}}'
 told="$(runuser -u plasma-setup -- pkexec --disable-internal-agent /usr/libexec/merlos-setup-helper <<<"${answers}" 2>&1)"
 say "       first boot assistant: ${told//$'\n'/ | }"
-# Its session ends, and that of the new account starts by itself.
+# When it ends, it logs out. Cutting its session instead leaves programs of Plasma waiting, and systemd ends them as if they had crashed.
+systemctl --user --machine=plasma-setup@ stop 'app-plasma\x2dsetup@autostart.service'
+USER_NAME=plasma-setup as_user gdbus call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logout
+check "its session ends" yes "$(yes wait_for 60 bash -c '[[ "$(systemctl is-active user@"$(id -u plasma-setup)".service)" == inactive ]]')"
+# That of the new account starts by itself.
 mkdir -p /etc/plasmalogin.conf.d
 printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
-systemctl stop display-manager
-loginctl terminate-user plasma-setup
-systemctl start display-manager
+systemctl restart display-manager
 
 # --- The system
 state="$(timeout 120 systemctl is-system-running --wait)"
