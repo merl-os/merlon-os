@@ -16,6 +16,12 @@ if [[ "$1" == setup ]]; then
     "look": {"dark": false, "accent": "", "wallpaper": "PlasmaCenter"}}'
   told="$(runuser -u plasma-setup -- pkexec --disable-internal-agent /usr/libexec/merlos-setup-helper <<<"${answers}" 2>&1)"
   say "       first boot assistant: ${told//$'\n'/ | }"
+  # To share folders below: polkit has nobody to ask.
+  useradd -m sharer
+  useradd -m friend
+  printf 'sharer:Blue-House-77\nfriend:Green-Sea-88\n' | chpasswd
+  printf 'polkit.addRule(function(action, subject) { if (action.id == "org.plasmacenter.sharing.share" && subject.user == "sharer") return "yes"; });\n' \
+    >/etc/polkit-1/rules.d/10-test.rules
   mkdir -p /etc/plasmalogin.conf.d
   printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
   say "booted $(. /usr/lib/os-release && echo "${PRETTY_NAME}")"
@@ -97,6 +103,27 @@ say "       $(grep -o 'Overall Health.*' <<<"${status}")"
 probe='exec 3<>/dev/tcp/127.0.0.1/631'
 check "a normal connection works" yes "$(yes as_user bash -c "${probe}")"
 check "the same one inside aegis-run does not" no "$(yes as_user aegis-run --profile strict -- bash -c "${probe}")"
+
+# --- Shared folders, with SELinux and the password of the system
+sharer() { runuser -u sharer -- env LC_ALL=C.UTF-8 "$@" 2>&1; }
+opens() { yes smbclient -U "$1%$2" //127.0.0.1/Pictures -c "$3"; }
+sharer mkdir /home/sharer/Pictures
+check "a folder is shared" "" "$(sharer sharectl add Pictures /home/sharer/Pictures)"
+check "and somebody else is given access" "" "$(sharer sharectl grant Pictures friend --read)"
+check "without knowing their password, nobody enters" no "$(opens friend Green-Sea-88 ls)"
+printf 'sharer:Blue-House-78\nfriend:Green-Sea-89\n' | chpasswd
+sleep 3
+check "with the password of the system, they do" yes "$(opens friend Green-Sea-89 ls)"
+check "but cannot write" no "$(opens friend Green-Sea-89 'put /etc/hostname a')"
+check "who shares it can" yes "$(opens sharer Blue-House-78 'put /etc/hostname b')"
+check "with another password, nobody enters" no "$(opens friend wrong ls)"
+check "the homes are not shared" no "$(yes smbclient -U sharer%Blue-House-78 //127.0.0.1/sharer -c ls)"
+rules="$(firewall-cmd --list-rich-rules)" services=" $(firewall-cmd --list-services) "
+check "the firewall is only open to the local network" yes \
+  "$([[ "${rules}" == *'source address='*'port="445"'* && "${services}" != *" samba "* ]] && echo yes || echo "no: ${rules};${services}")"
+sharer sharectl remove Pictures
+check "without shared folders, Samba stops and forgets them" "inactive 0" "$(systemctl is-active smb.service) $(pdbedit -L | wc -l)"
+check "SELinux has not stopped anything of it" "" "$(journalctl -b --no-pager -o cat -g 'avc: +denied.*(plasmacenter|smbd|samba)' | head -3)"
 
 # --- The apps: they must open their window, and not just stay alive
 window() { # window <class or title>

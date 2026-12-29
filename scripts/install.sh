@@ -38,6 +38,28 @@ grep -qx 'Exec=/usr/libexec/merlos-setup-session' /usr/share/plasma-setup/plasma
 rm /usr/share/kglobalaccel/org.kde.konsole.desktop
 sed -i -e '/^X-KDE-Shortcuts=/d' -e '0,/^\[Desktop Entry\]$/s//&\nNoDisplay=true/' /usr/share/applications/org.kde.konsole.desktop
 
+# Folders are shared with our window and with sharectl. That of KDE asks for another password, only for Samba.
+dnf remove -y --no-autoremove kdenetwork-filesharing
+# The passwords of the people who can open a shared folder are those of the system: the sign-in, the lock screen, passwd
+# and polkit tell them to the service that shares, which only listens to those it waits for. All of them go through
+# postlogin; the rest of the profile are links to that of Fedora, so that it is still updated.
+read -ra profile < <(authselect current --raw)
+links=()
+for file in "/usr/share/authselect/default/${profile[0]}"/*; do
+  [[ "${file##*/}" == postlogin ]] || links+=("--symlink=${file##*/}")
+done
+authselect create-profile merlos --base-on "${profile[0]}" "${links[@]}"
+cat >>/etc/authselect/custom/merlos/postlogin <<'PAM'
+
+auth        optional                   pam_plasmacenter_sharing.so
+password    optional                   pam_plasmacenter_sharing.so
+PAM
+authselect select custom/merlos "${profile[@]:1}" --force --nobackup
+rm -rf /var/lib/authselect
+# polkit ends before it gets to postlogin: with "substack", it goes on.
+sed 's/^auth\s\+include\s\+system-auth$/auth       substack     system-auth\nauth       include      postlogin/' /usr/lib/pam.d/polkit-1 >/etc/pam.d/polkit-1
+grep -q postlogin /etc/pam.d/polkit-1
+
 # Merlon Store takes the place of Discover, which stays for what the store does not do: Settings opens it to install
 # firmware, and it opens .flatpak files. It is neither in the Start menu nor announces updates.
 discover=/usr/share/applications/org.kde.discover.desktop
