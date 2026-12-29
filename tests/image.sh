@@ -54,15 +54,19 @@ check "the dark theme of the first boot assistant is ours" org.aerro.dark "$(cho
 check "and the light one" org.aerro.light "$(chosen_in_setup true,false)"
 check "the one that opens is that of MerlOS" /usr/libexec/merlos-setup-session "$(sed -n 's/^Exec=//p' /usr/share/plasma-setup/plasma-setup.desktop)"
 # What the session runs, with nobody to answer: it has to stay open. 124 is that it was ended by timeout.
+# Without a terminal Qt would write what is wrong in the journal, and nobody would see it here.
 opens() { # opens <program>
   runuser -u plasma-setup -- env -i PATH=/usr/bin USER=plasma-setup LANG=C.UTF-8 XDG_CONFIG_DIRS=/etc/xdg XDG_CURRENT_DESKTOP=KDE \
-    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software sh -c '
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 sh -c '
     export HOME="$(mktemp -d -p /tmp)" XDG_RUNTIME_DIR="$(mktemp -d -p /tmp)"
     timeout 15 "$0"
     echo $?' "$1" 2>/tmp/opens.log | tail -1
 }
 check "it opens, and does not end by itself" 124 "$(opens /usr/libexec/merlos-setup)"
-check "without anything wrong in its pages" "" "$(grep -E 'org/merlos/setup.*(Error|Unable|not defined|is not)' /tmp/opens.log)"
+check "without anything wrong in its pages" "" "$(grep -F 'org/merlos/setup/' /tmp/opens.log)"
+systemd-tmpfiles --create --prefix=/run/plasma-setup 2>/dev/null
+check "and the assistant of Security does not open on top of it" false "$(runuser -u plasma-setup -- env HOME=/run/plasma-setup \
+  kreadconfig6 --file aegis-setuprc --group General --key Pending --default true)"
 check "the firewall of the programs is enabled" enabled "$(systemctl is-enabled opensnitch.service)"
 check "it lets everything through until then" allow "$(python3 -c 'import json; print(json.load(open("/etc/opensnitchd/default-config.json"))["DefaultAction"])')"
 check "Merlon Defender asks, and not its own window" "" "$(rpm -qa opensnitch-ui)"

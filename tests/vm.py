@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-UNITS = ("merlon-test-setup.service", "merlon-test.service")
+UNITS = ("merlon-test.service",)
 
 
 def firmware() -> tuple[Path, Path]:
