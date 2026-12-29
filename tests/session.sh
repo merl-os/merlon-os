@@ -78,7 +78,7 @@ widgets() {
 }
 check_taskbar() { # check_taskbar <which one>
   local widget found; found="$(widgets)"
-  for widget in startmenu tray quicksettings notifications; do
+  for widget in startmenu tray clipboard quicksettings notifications; do
     check "$1 has org.plasmacenter.${widget}" yes "$([[ "${found}" == *"org.plasmacenter.${widget}"* ]] && echo yes || echo "no: ${found}")"
   done
 }
