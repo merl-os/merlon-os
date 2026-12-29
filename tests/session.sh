@@ -9,9 +9,13 @@ USER_NAME=demo
 say() { printf '%s\n' "$*" >"${OUT}"; }
 
 if [[ "$1" == setup ]]; then
-  # The first boot assistant creates the account; there is nobody here to answer it.
-  useradd -m "${USER_NAME}"
-  touch /etc/plasma-setup-done
+  # There is nobody here to answer the first boot assistant: this is what it does with the answers, and with its permissions.
+  # The protections are left for the assistant of Security, which is tested later.
+  answers='{"locale": ["LANG=en_US.UTF-8"], "keyboard": {"layout": "es", "variant": ""}, "timeZone": "Europe/Madrid", "hostName": "torre",
+    "account": {"name": "'"${USER_NAME}"'", "fullName": "Demo", "password": "mirlo-1234", "avatar": "/usr/share/plasma/avatars/MerlOS/Fox.png"},
+    "look": {"dark": false, "accent": "", "wallpaper": "PlasmaCenter"}}'
+  told="$(runuser -u plasma-setup -- pkexec --disable-internal-agent /usr/libexec/merlos-setup-helper <<<"${answers}" 2>&1)"
+  say "       first boot assistant: ${told//$'\n'/ | }"
   mkdir -p /etc/plasmalogin.conf.d
   printf '[Autologin]\nUser=%s\nSession=plasma\n' "${USER_NAME}" >/etc/plasmalogin.conf.d/test.conf
   say "booted $(. /usr/lib/os-release && echo "${PRETTY_NAME}")"
@@ -48,6 +52,15 @@ check "and that of the programs" active "$(systemctl is-active opensnitch)"
 check "it is a bootc image" yes "$(yes bootc status --json)"
 check "new versions are downloaded by themselves" "enabled stage" "$(systemctl is-enabled rpm-ostreed-automatic.timer) $(sed -n 's/^AutomaticUpdatePolicy=//p' /etc/rpm-ostreed.conf)"
 
+# --- What the first boot assistant has done
+check "it has created the account, which manages the computer" yes "$([[ " $(id -nG "${USER_NAME}") " == *" wheel "* ]] && echo yes || echo no)"
+check "with a password" P "$(passwd -S "${USER_NAME}" | awk '{print substr($2, 1, 1)}')"
+check "its picture" yes "$(yes grep -q '^Icon=.' "/var/lib/AccountsService/users/${USER_NAME}")"
+check "the name of the computer" torre "$(hostnamectl --static)"
+check "the time zone" Europe/Madrid "$(timedatectl show --property Timezone --value)"
+check "the keyboard" es "$(localectl status | sed -n 's/^ *X11 Layout: //p')"
+check "it does not open again" yes "$(yes test -e /etc/plasma-setup-done)"
+
 # --- The session
 session() { pgrep -u "${USER_NAME}" -x plasmashell; }
 check "the desktop starts" yes "$(yes wait_for 90 session)"
@@ -58,6 +71,7 @@ sleep 1
 config() { as_user kreadconfig6 --file kdeglobals --group KDE --key "$1"; }
 check "the default theme is ours" org.aerro.light "$(config LookAndFeelPackage)"
 check "and so is its style" aerro "$(config unionStyle)"
+check "what was left for the first session is done only once" "" "$(ls "/var/home/${USER_NAME}/.config/autostart" 2>/dev/null)"
 widgets() {
   as_user gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript \
     'print(panels().map(p => p.widgets().map(w => w.type).join(" ")).join(" "))'
