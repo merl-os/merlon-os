@@ -135,6 +135,29 @@ check "but cannot write" no "$(opens friend Green-Sea-89 'put /etc/hostname a')"
 check "who shares it can" yes "$(opens sharer Blue-House-78 'put /etc/hostname b')"
 check "with another password, nobody enters" no "$(opens friend wrong ls)"
 check "the homes are not shared" no "$(yes smbclient -U sharer%Blue-House-78 //127.0.0.1/sharer -c ls)"
+# Nobody has to do anything for the accounts of a new installation, nor for those that are created later: they sign in, and that is all.
+signs_in() { # signs_in <account> <password>, typing them in a console, which has the permissions of a real one
+  systemctl restart getty@tty3.service
+  sleep 2
+  type_in "$1" && wait_for 10 pgrep -t tty3 -x login && sleep 1 && type_in "$2" && wait_for 20 pgrep -t tty3 -u "$1" -x bash || return 1
+  sleep 1
+  type_in exit
+  wait_for 10 bash -c '! pgrep -t tty3 -x bash'
+}
+type_in() { # type_in <line>
+  python3 -c 'import fcntl, sys, termios
+with open("/dev/tty3", "wb", buffering=0) as console:
+    for key in sys.argv[1].encode() + b"\n":
+        fcntl.ioctl(console, termios.TIOCSTI, bytes([key]))' "$1"
+}
+useradd -m newcomer
+printf 'newcomer:Red-Boat-55\n' | chpasswd
+sleep 1
+check "accounts that never had access are given it" "" "$(sharer sharectl grant Pictures newcomer --read)$(sharer sharectl grant Pictures "${USER_NAME}" --read)"
+check "one created later signs in" yes "$(yes signs_in newcomer Red-Boat-55)"
+check "and so does that of the first boot assistant" yes "$(yes signs_in "${USER_NAME}" mirlo-1234)"
+sleep 3
+check "with that alone, both open the folder" "yes yes" "$(opens newcomer Red-Boat-55 ls) $(opens "${USER_NAME}" mirlo-1234 ls)"
 rules="$(firewall-cmd --list-rich-rules)" services=" $(firewall-cmd --list-services) "
 check "the firewall is only open to the local network" yes \
   "$([[ "${rules}" == *'source address='*'port="445"'* && "${services}" != *" samba "* ]] && echo yes || echo "no: ${rules};${services}")"
