@@ -60,8 +60,8 @@ rm -rf /var/lib/authselect
 sed 's/^auth\s\+include\s\+system-auth$/auth       substack     system-auth\nauth       include      postlogin/' /usr/lib/pam.d/polkit-1 >/etc/pam.d/polkit-1
 grep -q postlogin /etc/pam.d/polkit-1
 
-# Merlon Store takes the place of Discover, which stays for what the store does not do: Settings opens it to install
-# firmware, and it opens .flatpak files. It is neither in the Start menu nor announces updates.
+# Merlon Store takes the place of Discover, which only stays to open .flatpak files. It is neither in the Start menu nor
+# announces updates: Settings does it for the system and the firmware, and the store for the applications.
 discover=/usr/share/applications/org.kde.discover.desktop
 sed -i '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${discover}"
 grep -q '^NoDisplay=true$' "${discover}"

@@ -71,6 +71,7 @@ check "nor does it ask about connections" /dev/null "$(readlink /run/plasma-setu
 check "the store takes the place of Discover in the menu" yes "$(grep -q '^NoDisplay=true$' /usr/share/applications/org.kde.discover.desktop && echo yes || echo no)"
 check "and announces the updates" "no yes" "$([[ -e /etc/xdg/autostart/org.kde.discover.notifier.desktop ]] && echo yes || echo no) $(
   [[ -e /usr/share/systemd/user/graphical-session.target.wants/appstore-updates.timer ]] && echo yes || echo no)"
+check "Settings announces those of the system" yes "$([[ -e /usr/share/systemd/user/graphical-session.target.wants/plasmacenter-updates.timer ]] && echo yes || echo no)"
 for type in x-scheme-handler/appstream application/vnd.flatpak.ref; do
   check "it opens ${type}" appstore.desktop "$(HOME=/tmp XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_DIRS=/etc/xdg gio mime "${type}" 2>/dev/null | sed -n '1s/.*: //p')"
 done
