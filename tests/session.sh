@@ -198,4 +198,24 @@ check_taskbar "its taskbar"
 say "screenshot dark"
 sleep 1
 
+# --- The end: with something that is not saved, it has to wait, and then it has to turn the computer off
+mkdir -p /etc/systemd/logind.conf.d
+printf '[Login]\nInhibitDelayMaxSec=60\n' >/etc/systemd/logind.conf.d/test.conf
+systemctl reload systemd-logind
+# It only delays it, to have time to look: it does not count as something that does not let the computer be turned off.
+systemd-inhibit --what=shutdown --mode=delay --who=test --why=test sleep infinity &
+systemd-run --user --machine="${USER_NAME}@" --quiet --collect --unit=test-unsaved bash -c 'echo Shopping | exec kwrite --stdin' 2>/dev/null
+check "a document that is not saved is open" yes "$(yes wait_for 40 window kwrite)"
+sleep 4
+as_user gdbus call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logoutAndShutdown
+sleep 10
+say "screenshot ending"
+sleep 1
+check "what is on screen while the session ends is ours" yes "$(yes pgrep -u "${USER_NAME}" -x merlos-shutdown)"
+check "and it waits for that document" yes "$(yes pgrep -u "${USER_NAME}" -x kwrite)"
+pkill -KILL -u "${USER_NAME}" -x kwrite # with a signal that it can catch, it asks whether to save
+turning_off() { [[ "$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)" == "b true" ]]; }
+check "without it, the computer is turned off" yes "$(yes wait_for 40 turning_off)"
+check "with the session closed" no "$(yes pgrep -u "${USER_NAME}" -x plasmashell)"
+
 check "no program has crashed" "" "$(coredumpctl list --no-pager --no-legend 2>/dev/null | awk '{print $(NF-1)}' | sort -u | xargs)"
