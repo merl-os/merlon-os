@@ -135,6 +135,37 @@ check "but cannot write" no "$(opens friend Green-Sea-89 'put /etc/hostname a')"
 check "who shares it can" yes "$(opens sharer Blue-House-78 'put /etc/hostname b')"
 check "with another password, nobody enters" no "$(opens friend wrong ls)"
 check "the homes are not shared" no "$(yes smbclient -U sharer%Blue-House-78 //127.0.0.1/sharer -c ls)"
+# Nobody has to do anything for the accounts of a new installation, nor for those that are created later: they sign in, and that is all.
+signs_in() { # signs_in <account> <password>, in a console, as with the keyboard
+  timeout 40 python3 - "$1" "$2" <<'PYTHON'
+import os, pty, select, sys, time
+account, password = sys.argv[1:]
+pid, screen = pty.fork()
+if pid == 0:
+    os.execv("/usr/bin/login", ["login", account])
+seen, asked, end = b"", 0, time.monotonic() + 30
+while time.monotonic() < end:
+    try:
+        if select.select([screen], [], [], 1)[0]:
+            seen += os.read(screen, 4096)
+    except OSError:  # login hangs up the console and opens it again
+        time.sleep(0.2)
+    if b"assword" in seen and time.monotonic() > asked + 2:  # what is typed before the shell is ready is lost
+        os.write(screen, b"echo signed-$((40 + 2))\n" if asked else password.encode() + b"\n")
+        asked = time.monotonic()
+    if b"signed-42" in seen or b"incorrect" in seen:
+        break
+sys.exit(b"signed-42" not in seen)
+PYTHON
+}
+useradd -m newcomer
+printf 'newcomer:Red-Boat-55\n' | chpasswd
+sleep 1
+check "accounts that never had access are given it" "" "$(sharer sharectl grant Pictures newcomer --read)$(sharer sharectl grant Pictures "${USER_NAME}" --read)"
+check "one created later signs in" yes "$(yes signs_in newcomer Red-Boat-55)"
+check "and so does that of the first boot assistant" yes "$(yes signs_in "${USER_NAME}" mirlo-1234)"
+sleep 3
+check "with that alone, both open the folder" "yes yes" "$(opens newcomer Red-Boat-55 ls) $(opens "${USER_NAME}" mirlo-1234 ls)"
 rules="$(firewall-cmd --list-rich-rules)" services=" $(firewall-cmd --list-services) "
 check "the firewall is only open to the local network" yes \
   "$([[ "${rules}" == *'source address='*'port="445"'* && "${services}" != *" samba "* ]] && echo yes || echo "no: ${rules};${services}")"
