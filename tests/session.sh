@@ -73,6 +73,9 @@ check "SELinux is enforcing" Enforcing "$(getenforce)"
 check "the firewall is active" active "$(systemctl is-active firewalld)"
 check "and that of the programs" active "$(systemctl is-active opensnitch)"
 check "it is a bootc image" yes "$(yes bootc status --json)"
+fedora="$(. /usr/lib/os-release && echo "${VERSION_ID}")"
+check "updates follow the published image" "ghcr.io/merl-os/merlon-os:${fedora}" \
+  "$(bootc status --json | python3 -c 'import json, sys; print((json.load(sys.stdin).get("spec") or {}).get("image", {}).get("image", ""))')"
 check "new versions are downloaded by themselves" "enabled stage" "$(systemctl is-enabled rpm-ostreed-automatic.timer) $(sed -n 's/^AutomaticUpdatePolicy=//p' /etc/rpm-ostreed.conf)"
 
 # --- What the first boot assistant has done
