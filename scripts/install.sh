@@ -92,6 +92,25 @@ sed -i 's/^#\?AutomaticUpdatePolicy=.*/AutomaticUpdatePolicy=stage/' /etc/rpm-os
 grep -q '^AutomaticUpdatePolicy=stage$' /etc/rpm-ostreed.conf
 systemctl enable rpm-ostreed-automatic.timer
 
+# Default system hardening matching Merlon Defender: drop unsolicited inbound traffic and use NTS time sync.
+sed -i 's/^DefaultZone=.*/DefaultZone=drop/' /etc/firewalld/firewalld.conf
+grep -qx 'DefaultZone=drop' /etc/firewalld/firewalld.conf
+cat >/etc/chrony.conf <<'CHRONY'
+# NTS-authenticated time synchronization (no unauthenticated DHCP NTP)
+server time.cloudflare.com iburst nts
+server ptbtime1.ptb.de iburst nts
+server ptbtime2.ptb.de iburst nts
+server nts.netnod.se iburst nts
+
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+ntsdumpdir /var/lib/chrony
+leapseclist /usr/share/zoneinfo/leap-seconds.list
+logdir /var/log/chrony
+port 0
+CHRONY
+
 # Images of this distribution are only accepted with its signature. Fedora's policy applies to all others.
 if [[ -e /etc/pki/containers/merl-os.pub ]]; then
   python3 - <<'PYTHON'
