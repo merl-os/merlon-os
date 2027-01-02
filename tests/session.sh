@@ -71,6 +71,7 @@ check "the system boots without failed services" "" "$(systemctl list-units --fa
 say "       state: ${state}, $(systemd-analyze 2>/dev/null | head -1)"
 check "SELinux is enforcing" Enforcing "$(getenforce)"
 check "the firewall is active" active "$(systemctl is-active firewalld)"
+check "its default zone is drop" drop "$(firewall-cmd --get-default-zone)"
 check "and that of the programs" active "$(systemctl is-active opensnitch)"
 check "it is a bootc image" yes "$(yes bootc status --json)"
 fedora="$(. /usr/lib/os-release && echo "${VERSION_ID}")"
@@ -113,9 +114,11 @@ check "no failed user services" "" "$(systemctl --user --machine="${USER_NAME}@"
 
 # --- Merlon Defender
 check "the watchdog is active in a new account" active "$(systemctl --user --machine="${USER_NAME}@" is-active aegis-watchd.service)"
+check "Flatpak automatic updates are active in a new account" active "$(systemctl --user --machine="${USER_NAME}@" is-active flatpak-auto-update.timer)"
 check "it does not ask about connections before the assistant ends" no "$(yes test -e /tmp/osui.sock)"
 check "the kernel is hardened" "2 2 1 1 2 2" "$(sysctl -n kernel.yama.ptrace_scope kernel.kptr_restrict kernel.dmesg_restrict \
   kernel.unprivileged_bpf_disabled net.core.bpf_jit_harden kernel.io_uring_disabled | xargs)"
+check "boot memory hardening kargs are active" "yes yes" "$(grep -qw 'init_on_alloc=1' /proc/cmdline && echo yes || echo no) $(grep -qw 'slab_nomerge' /proc/cmdline && echo yes || echo no)"
 check "programs that change their privileges leave no memory dump" 0 "$(sysctl -n fs.suid_dumpable)"
 status="$(as_user aegisctl status | sed 's/\x1b\[[0-9;]*m//g')"
 check "aegisctl checks the system and recognises it" yes "$([[ "${status}" == *"Fedora Kinoite"*"(0 unknown, 0 errors"* ]] && echo yes || echo "no: ${status:0:300}")"

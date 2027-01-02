@@ -1,0 +1,2 @@
+# Kernel boot memory hardening, matching Merlon Defender defaults.
+kargs = ["init_on_alloc=1", "slab_nomerge"]
